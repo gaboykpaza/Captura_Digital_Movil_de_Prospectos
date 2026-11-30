@@ -1,6 +1,7 @@
 package com.example.capturadigitalmvildeprospectos.di
 
 import com.example.capturadigitalmvildeprospectos.data.remote.ProspectoApi
+import com.example.capturadigitalmvildeprospectos.data.remote.IndicadorApi
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -29,5 +30,15 @@ object NetworkModule {
     @Singleton
     fun provideProspectoApi(retrofit: Retrofit): ProspectoApi {
         return retrofit.create(ProspectoApi::class.java)
+    }
+
+    @Provides
+    @Singleton
+    fun provideIndicadorApi(): IndicadorApi {
+        return Retrofit.Builder()
+            .baseUrl("https://mindicador.cl/")
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(IndicadorApi::class.java)
     }
 }

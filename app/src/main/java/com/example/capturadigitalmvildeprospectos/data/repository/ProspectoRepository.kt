@@ -12,6 +12,7 @@ class ProspectoRepository @Inject constructor(
 ) {
     fun obtenerProspectos(): Flow<List<ProspectoEntity>> = prospectoDao.obtenerTodosLosProspectos()
 
+    // CREATE: Guarda local y sincroniza con Neon conservando el ID real de PostgreSQL
     suspend fun guardarProspectoLocal(
         nombre: String, email: String, telefono: String,
         nivelEducativo: String, cursoInteres: String,
@@ -25,28 +26,86 @@ class ProspectoRepository @Inject constructor(
             sincronizado = false
         )
 
-        // 1. Guardar localmente en Room (devuelve Long)
         val idGenerado = prospectoDao.insertarProspecto(nuevoProspecto)
 
-        // 2. Intentar envío inmediato a Spring Boot
         try {
             val response = prospectoApi.enviarProspecto(nuevoProspecto.copy(id = idGenerado))
             if (response.isSuccessful) {
-                prospectoDao.marcarComoSincronizado(idGenerado)
+                val remoto = response.body()
+                if (remoto != null) {
+                    if (remoto.id != idGenerado) {
+                        prospectoDao.eliminarPorId(idGenerado)
+                    }
+                    prospectoDao.insertarProspecto(remoto.copy(sincronizado = true))
+                } else {
+                    prospectoDao.marcarComoSincronizado(idGenerado)
+                }
             }
         } catch (e: Exception) {
-            // Permanece como sincronizado = false en Room
+            // Permanece como sincronizado = false en Room para WorkManager
         }
     }
 
-    // Método para procesar inmediatamente todos los pendientes
+    // READ: Descarga desde Neon y actualiza Room sin borrar los pendientes offline
+    suspend fun sincronizarDesdeNube(): Boolean {
+        return try {
+            val remotos = prospectoApi.obtenerProspectos().map { it.copy(sincronizado = true) }
+            prospectoDao.eliminarSincronizados()
+            prospectoDao.insertarTodos(remotos)
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    // UPDATE: Edita en Neon y actualiza en Room
+    suspend fun actualizarProspecto(prospecto: ProspectoEntity): Boolean {
+        return try {
+            val response = prospectoApi.actualizarProspecto(prospecto.id, prospecto)
+            if (response.isSuccessful) {
+                val actualizado = response.body()?.copy(sincronizado = true)
+                    ?: prospecto.copy(sincronizado = true)
+                prospectoDao.actualizarProspecto(actualizado)
+                true
+            } else {
+                false
+            }
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    // DELETE: Elimina en Neon y borra de Room
+    suspend fun eliminarProspecto(prospecto: ProspectoEntity): Boolean {
+        return try {
+            val response = prospectoApi.eliminarProspecto(prospecto.id)
+            if (response.isSuccessful || response.code() == 404) {
+                prospectoDao.eliminarProspecto(prospecto)
+                true
+            } else {
+                false
+            }
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    // Envía pendientes offline acumulados en Room
     suspend fun sincronizarPendientes(): Boolean {
         return try {
             val pendientes = prospectoDao.obtenerPendientesSincronizacion()
             for (prospecto in pendientes) {
                 val response = prospectoApi.enviarProspecto(prospecto)
                 if (response.isSuccessful) {
-                    prospectoDao.marcarComoSincronizado(prospecto.id)
+                    val remoto = response.body()
+                    if (remoto != null) {
+                        if (remoto.id != prospecto.id) {
+                            prospectoDao.eliminarPorId(prospecto.id)
+                        }
+                        prospectoDao.insertarProspecto(remoto.copy(sincronizado = true))
+                    } else {
+                        prospectoDao.marcarComoSincronizado(prospecto.id)
+                    }
                 }
             }
             true

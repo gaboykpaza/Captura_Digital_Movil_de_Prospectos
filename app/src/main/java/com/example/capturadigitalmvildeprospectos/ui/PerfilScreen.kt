@@ -6,12 +6,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
+import com.example.capturadigitalmvildeprospectos.ui.Components.TarjetaIndicadores
 
 @Composable
 fun PerfilScreen(
@@ -42,6 +45,7 @@ fun PerfilScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -94,5 +98,10 @@ fun PerfilScreen(
         ) {
             Text("Volver")
         }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Tarjeta con los datos de la API externa pública (UF y Dólar)
+        TarjetaIndicadores()
     }
 }
